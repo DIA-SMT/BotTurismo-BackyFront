@@ -1,4 +1,5 @@
-const axios = require('axios');
+const { modelosAProbar } = require('./modelos');
+const { pedirTexto } = require('./openrouter');
 
 // imageUrl puede ser una URL pública o un data URL base64 (WhatsApp Cloud API).
 // caption: texto que el turista mandó junto con la foto (opcional).
@@ -46,9 +47,8 @@ LUGARES DE TUCUMÁN MÁS FOTOGRAFIADOS:
       ? `${promptText}\n\nEl turista escribió junto a la foto: "${caption}". Tenelo en cuenta al responder.`
       : promptText;
 
-    const response = await axios.post('https://openrouter.ai/api/v1/chat/completions', {
-      model: process.env.OPENROUTER_VISION_MODEL || 'google/gemini-2.5-flash',
-      max_tokens: 2500,
+    const text = await pedirTexto('foto', modelosAProbar(process.env.OPENROUTER_VISION_MODEL), {
+      max_tokens: 4000,
       messages: [
         {
           role: 'system',
@@ -62,15 +62,8 @@ LUGARES DE TUCUMÁN MÁS FOTOGRAFIADOS:
           ]
         }
       ]
-    }, {
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
     });
 
-    let text = response.data?.choices?.[0]?.message?.content || 'Error procesando la imagen.';
-    
     // Devolvemos el JSON con la misma estrucura que devolvería el LangChain mainAgent
     return {
       intent: 'geo_quiz',
@@ -83,7 +76,7 @@ LUGARES DE TUCUMÁN MÁS FOTOGRAFIADOS:
       additional_info: text
     };
   } catch (err) {
-    console.error('Error in Vision AI:', err?.response?.data || err.message);
+    console.error('Error in Vision AI:', err.message);
     throw err;
   }
 }

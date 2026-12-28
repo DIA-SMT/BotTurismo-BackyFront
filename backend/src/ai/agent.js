@@ -1,14 +1,20 @@
 const { ChatOpenAI } = require("@langchain/openai");
 const { SystemMessage, HumanMessage, AIMessage } = require("@langchain/core/messages");
 
-// OpenRouter setup for LangChain
-const model = new ChatOpenAI({
-  modelName: "google/gemini-2.5-flash",
+const { OPENROUTER_BASE, ESPERA_MS, modelosAProbar, conRespaldo } = require("./modelos");
+
+// OpenRouter setup for LangChain. Sin reintentos propios: si un modelo falla,
+// conRespaldo pasa al siguiente.
+const crearModelo = (modelName) => new ChatOpenAI({
+  modelName,
   openAIApiKey: process.env.OPENROUTER_API_KEY,
   configuration: {
-    baseURL: "https://openrouter.ai/api/v1",
+    baseURL: OPENROUTER_BASE,
   },
-  maxTokens: 2500,
+  maxTokens: 4000,
+  maxRetries: 0,
+  timeout: ESPERA_MS,
+  modelKwargs: { reasoning: { effort: "low" } },
 });
 
 const CHANNEL_NAMES = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'el chat del sitio web oficial del Bus Turístico' };
@@ -250,7 +256,7 @@ Siempre respondé con este JSON exacto. El campo 'additional_info' es el mensaje
   const photoText = hasPhoto ? "[INFO_SISTEMA: FOTO_ADJUNTA=SI]" : "[INFO_SISTEMA: FOTO_ADJUNTA=NO]";
   messages.push(new HumanMessage(`${inputText}\n\n${photoText}`));
 
-  const modelWithStructuredOutput = model.withStructuredOutput({
+  const salida = {
     name: "tourist_response",
     description: "Generates the structural response for the tourist bot",
     schema: {
@@ -267,15 +273,14 @@ Siempre respondé con este JSON exacto. El campo 'additional_info' es el mensaje
       },
       required: ["intent", "language", "additional_info"]
     }
-  }, { includeRaw: false }); // Usamos JSON puro parseado devolviendo un objeto
+  };
 
-  try {
-    const result = await modelWithStructuredOutput.invoke(messages);
+  return conRespaldo("chat", modelosAProbar(), async (modelo) => {
+    // JSON puro parseado: devuelve un objeto.
+    const result = await crearModelo(modelo).withStructuredOutput(salida, { includeRaw: false }).invoke(messages);
+    if (!result?.additional_info?.trim()) throw new Error("respuesta sin texto");
     return result;
-  } catch(err) {
-    console.error("Error from Main AI Agent:", err);
-    throw err;
-  }
+  });
 }
 
 module.exports = { mainAgentProcess };

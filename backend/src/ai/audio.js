@@ -1,9 +1,22 @@
-const axios = require('axios');
+const { modelosAProbar } = require('./modelos');
+const { pedirTexto } = require('./openrouter');
+
+// Formatos que recibe el bot (WhatsApp y Telegram mandan OGG, la web WAV) y
+// cómo los nombra OpenRouter. El mime puede traer parámetros ("; codecs=opus").
+const FORMATOS = {
+  'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/flac': 'flac'
+};
+
+function parteDeAudio(dataUrl) {
+  const [encabezado, data] = dataUrl.split(';base64,');
+  const mime = encabezado.replace(/^data:/, '').split(';')[0].trim().toLowerCase();
+  return { type: 'input_audio', input_audio: { data, format: FORMATOS[mime] || 'ogg' } };
+}
 
 async function transcribeAudio(audioUrl) {
   try {
-    const response = await axios.post('https://openrouter.ai/api/v1/chat/completions', {
-      model: 'google/gemini-2.5-flash',
+    return await pedirTexto('audio', modelosAProbar(), {
       messages: [
         {
           role: 'system',
@@ -12,27 +25,16 @@ async function transcribeAudio(audioUrl) {
         {
           role: 'user',
           content: [
-            { type: 'image_url', image_url: { url: audioUrl } }, // Gemini 2.5 on OpenRouter uses image_url for multimodal
+            parteDeAudio(audioUrl),
             { type: 'text', text: 'Transcribí este audio.' }
           ]
         }
       ]
-    }, {
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
     });
-
-    let text = response.data?.choices?.[0]?.message?.content || '';
-    if (!text || text.trim() === '') {
-      return '[El audio recibido está vacío o no pudo ser transcrito]';
-    }
-    return text;
   } catch (err) {
-    console.error('Error in Audio Transcription AI:', err?.response?.data || err.message);
+    console.error('Error in Audio Transcription AI:', err.message);
     return '[Error al transcribir el audio]';
   }
 }
 
-module.exports = { transcribeAudio };
+module.exports = { transcribeAudio, parteDeAudio };

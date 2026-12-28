@@ -3,6 +3,8 @@
 // falla, se devuelve null y el circuito queda sin inglés: la página pública
 // muestra el español como fallback y el admin puede retraducir después.
 
+import { pedirTextoIA } from '@/lib/ia-openrouter'
+
 export interface CircuitTranslationInput {
   name: string
   schedule: string | null
@@ -20,9 +22,6 @@ export interface CircuitTranslationOutput {
   description: string | null
   highlights: string[]
 }
-
-const openRouterUrl = 'https://openrouter.ai/api/v1/chat/completions'
-const defaultModel = 'google/gemini-2.5-flash'
 
 export function isAiTranslationConfigured() {
   return Boolean(process.env.OPENROUTER_API_KEY)
@@ -55,27 +54,7 @@ export async function translateTouristCircuitContent(
   ].join('\n')
 
   try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 30_000)
-    const response = await fetch(openRouterUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: process.env.OPENROUTER_TRANSLATE_MODEL || defaultModel,
-        temperature: 0.2,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      signal: controller.signal,
-    })
-    clearTimeout(timeout)
-
-    if (!response.ok) return null
-
-    const payload = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> }
-    const content = payload.choices?.[0]?.message?.content
+    const content = await pedirTextoIA('Traducción de circuitos', prompt, { temperature: 0.2, esperaMs: 30_000 })
     if (!content) return null
 
     const parsed = extractJson(content) as Record<string, unknown>

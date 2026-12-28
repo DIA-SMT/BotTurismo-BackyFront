@@ -13,9 +13,8 @@
 //  - La respuesta se valida estructuralmente antes de usarse.
 
 import type { BicitourQuestionOption, BicitourStop } from '@/lib/bicitour'
+import { pedirTextoIA } from '@/lib/ia-openrouter'
 
-const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
-const DEFAULT_MODEL = 'google/gemini-2.5-flash'
 const MAX_CONTENT_CHARS = 4000
 export const MAX_AI_PROPOSALS = 5
 
@@ -71,34 +70,8 @@ function extractJson(text: string): unknown {
   return JSON.parse(cleaned)
 }
 
-async function callModel(prompt: string, maxTokens = 3000): Promise<string | null> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 45_000)
-  try {
-    const response = await fetch(OPENROUTER_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: process.env.OPENROUTER_TRANSLATE_MODEL || DEFAULT_MODEL,
-        temperature: 0.4,
-        max_tokens: maxTokens,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      signal: controller.signal,
-    })
-    if (!response.ok) return null
-    const payload = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> }
-    return payload.choices?.[0]?.message?.content || null
-  } catch {
-    // No se registra el prompt ni la clave: solo la falla genérica.
-    console.error('Bicitour IA: el modelo no respondió.')
-    return null
-  } finally {
-    clearTimeout(timeout)
-  }
+function callModel(prompt: string, maxTokens = 3000): Promise<string | null> {
+  return pedirTextoIA('Bicitour IA', prompt, { temperature: 0.4, maxTokens, esperaMs: 45_000 })
 }
 
 const VALID_TYPES = new Set(['multiple_choice', 'true_false'])
