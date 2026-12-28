@@ -53,7 +53,7 @@ Al crear o editar un circuito turístico desde el panel, el contenido se traduce
 
 ```
 OPENROUTER_API_KEY=sk-or-...
-OPENROUTER_TRANSLATE_MODEL=google/gemini-2.5-flash   # opcional
+OPENROUTER_TRANSLATE_MODEL=google/gemini-3.8-flash   # opcional: se prueba antes que los de src/lib/ia-openrouter.ts
 ```
 
 ### 📧 Mail de confirmación de reservas (opcional)
